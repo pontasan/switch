@@ -44,25 +44,21 @@ Switch は選んだウィンドウだけを表示し、ほかは最小化しま�
 
 <img src="Resources/pinned-windows.png" alt="ピン留めした 3 つのウィンドウをオレンジの線がつなぎ、ショートカットが次のウィンドウを選んでいる" width="350">
 
-## pterm に対応
-
-複数のターミナルを単一のウィンドウで管理するターミナルアプリ [pterm](https://github.com/pontasan/pterm) をネイティブサポートしています。
-
-pterm の入手先：https://github.com/pontasan/pterm
-
 ## 設定
 
 メニューバーアイコンの右クリックの `Settings`、またはパネル右下の歯車から変更できます。変更はすぐに反映され、再起動しても残ります。
 
 | メニューバーアイコンの右クリック | パネル右下の歯車 |
 | --- | --- |
-| <img src="Resources/settings-menubar.png" alt="Settings のある右クリックメニュー" width="254"> | <img src="Resources/settings-menu.png" alt="歯車から開いた設定メニュー" width="252"> |
+| <img src="Resources/settings-menubar.png" alt="右クリックメニューで Settings を開き、すべての設定が並んだところ" width="463"> | <img src="Resources/settings-menu.png" alt="歯車から開いた設定メニュー" width="300"> |
 
 | 設定 | 既定 | 意味 | 有効な場面 |
 | --- | --- | --- | --- |
 | `Arrange Windows Automatically` | オン | 選んだウィンドウを画面に合わせて広げる（複数なら横に並べる） | ワイドディスプレイや Apple Vision Pro の仮想ディスプレイでは、オフにするとウィンドウの大きさと位置を保てる |
+| `Center Windows on Display` | オフ | 切り替えのたびに、選んだウィンドウを大きさを保ったままディスプレイの中央へ動かす（複数なら横に並べた全体を中央に置く）。オンにすると `Arrange Windows Automatically` はオフになり、その逆も同じ | Apple Vision Pro の仮想ディスプレイやワイドディスプレイで、ウィンドウの大きさを変えずに正面へ持ってきたいときはオン |
 | `Minimize Other Windows` | オン | 同じアプリの他のウィンドウを Dock にしまう | 他のウィンドウも見ながら作業するならオフ |
 | `Show Panel in Center of Display` | オフ | パネルをアイコンの下ではなく、ディスプレイの中央に開く | ワイドディスプレイなど、アイコンが作業位置から遠いときはオン |
+| `App Menu in Menu Bar` | `Off` | 前面のアプリのメニューの項目名を、メニューバーの中央にも出す。クリックするとそのメニューが開き、選んだ項目はアプリで実行される。本物では ⌥ などを押したときだけ出る項目は、Apple メニュー、macOS がどのアプリにも加える項目、アプリのインターフェイスのファイルに印のある項目なら、本物と同じく隠す。それ以外のそうした項目は常に並べて表示する。Switch が既に使っているアクセシビリティの権限で動き、権限がなければ何も表示しない。サブメニューで出す場所を選ぶとオンになる：`Automatic`（メニューバーの中央が空いていればそこに、ノッチのある画面や本物のメニューなどに重なるときはメニューバーのすぐ下にガラスで出す。前面のウィンドウがある画面ごとに判定する）、`In Menu Bar`、`Below Menu Bar on Glass` | ワイドディスプレイや Apple Vision Pro の仮想ディスプレイで、本物のメニューが左端で遠いときはオン |
 
 | | |
 | --- | --- |
@@ -81,6 +77,30 @@ pterm の入手先：https://github.com/pontasan/pterm
 - **Liquid Glass** — パネルには macOS 標準のガラスを使っています
 - **ログイン時に起動** — 初回の起動からオンです。右クリックのメニューの `Launch at Login` でオフにできます
 
+## アプリのメニューを画面の中央にも
+
+ワイドディスプレイや Apple Vision Pro の仮想ディスプレイでは、メニューバーがとても長くなり、アプリのメニューは画面の**左端**に取り残されます。**「ファイル」や「編集」を使うたびに、カーソルを画面の端まで大きく動かし、また戻ってくることになります。**
+
+Switch は、いま使っているアプリのメニューを、メニューバーの中央にも表示します。
+
+<p>
+<b>メニューバーの中央に表示</b><br>
+項目名をクリックすると、その場でいつものメニューが開きます。<br>
+<img src="Resources/app-menu-in-menubar.png" alt="メニューバーの中央に表示された VS Code のメニュー（Code、File、Edit、Selection、View、Go、Run、Terminal、Window、Help）" width="620">
+</p>
+
+<p>
+<b>ノッチのある画面では</b><br>
+MacBook のようにメニューバーの中央にノッチ（カメラの切り欠き）がある画面では、メニューバーのすぐ下にガラスの帯で表示します。<br>
+<img src="Resources/app-menu-on-glass.png" alt="本来のメニューは左端のまま、画面の中央でメニューバーのすぐ下にガラスの帯で表示された StarUML のメニュー" width="820">
+</p>
+
+<p>
+<b>使い方</b><br>
+<a href="#設定">設定</a>の <code>App Menu in Menu Bar</code> で表示する場所を選びます。<code>Automatic</code> なら画面ごとに自動で決めます。初期状態ではオフです。<br>
+<img src="Resources/app-menu-settings.png" alt="設定の App Menu in Menu Bar と、Off、Automatic、In Menu Bar、Below Menu Bar on Glass の選択肢" width="420">
+</p>
+
 ## プライバシーとセキュリティ
 
 外部のライブラリには依存せず、ネットワークに接続する処理もありません。サンドボックス内のアプリからは他のアプリのウィンドウを操作できないので、サンドボックスは使わず、App Store の外で配布しています。リリース版は Apple によるコード署名と公証を受けています。
@@ -88,6 +108,12 @@ pterm の入手先：https://github.com/pontasan/pterm
 Switch はウィンドウの読み取りと配置のためにアクセシビリティの権限を必要とし、起動時に許可を求めます。許可すると、再起動なしで使えるようになります。
 
 非公開 API を 1 つだけ使っています。アクセシビリティのウィンドウとウィンドウ番号を結び付ける `_AXUIElementGetWindow` です。
+
+## pterm に対応
+
+複数のターミナルを単一のウィンドウで管理するターミナルアプリ [pterm](https://github.com/pontasan/pterm) をネイティブサポートしています。
+
+pterm の入手先：https://github.com/pontasan/pterm
 
 ## 動作環境
 

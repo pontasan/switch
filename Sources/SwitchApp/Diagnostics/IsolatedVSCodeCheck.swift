@@ -320,12 +320,12 @@ enum IsolatedVSCodeCheck {
             let switcher = WindowSwitcher(locateVSCodeWindow: { try await emptyLocator.locate(path: $0, in: $1) })
             let area = CGRect(x: 60, y: 80, width: 1000, height: 700)
             do {
-                try await switcher.apply([.vscode(path: entries()[0].exactPath)], in: managed(), columnsArea: area)
+                try await switcher.apply([.vscode(path: entries()[0].exactPath)], in: managed(), placement: .columns(area))
                 await settle(2)
                 let stateFile = data.appendingPathComponent("User/globalStorage/storage.json")
                 func saved() -> Date? { (try? fileManager.attributesOfItem(atPath: stateFile.path))?[.modificationDate] as? Date }
                 let savedBefore = saved()
-                try await switcher.apply([.direct(empty)], in: managed(), columnsArea: area)
+                try await switcher.apply([.direct(empty)], in: managed(), placement: .columns(area))
                 // The list is read as soon as a switch ends, while VS Code is saving the change of focus.
                 var readings = 0
                 var withoutTheWindow = 0
@@ -341,7 +341,7 @@ enum IsolatedVSCodeCheck {
                 check("empty window: choosing it fills the area", empty.frame == area, "\(String(describing: empty.frame))")
                 check("empty window: choosing it minimizes the others",
                       managed().accessibilityWindows().filter { !$0.isSame(as: empty) }.allSatisfy(\.isMinimized))
-                try await switcher.apply([.vscode(path: entries()[0].exactPath)], in: managed(), columnsArea: area)
+                try await switcher.apply([.vscode(path: entries()[0].exactPath)], in: managed(), placement: .columns(area))
                 check("empty window: choosing a path minimizes it", empty.isMinimized)
             } catch {
                 check("empty window: choosing it", false, error.localizedDescription)
@@ -403,7 +403,7 @@ enum IsolatedVSCodeCheck {
             let before = managed().accessibilityWindows().count
             do {
                 let start = Date()
-                try await switcher.apply(chosen.map { .vscode(path: $0.exactPath) }, in: managed(), columnsArea: area)
+                try await switcher.apply(chosen.map { .vscode(path: $0.exactPath) }, in: managed(), placement: .columns(area))
                 checks.append(Check(name: "\(name): ms", passed: true, detail: "\(Int(Date().timeIntervalSince(start) * 1000))"))
                 check("\(name): completes", true)
             } catch {
@@ -436,7 +436,7 @@ enum IsolatedVSCodeCheck {
             let thirdBefore = managed().accessibilityWindows().first { document($0).contains(thirdFolder + "/") }?.frame
             let keeping = WindowSwitcher(locateVSCodeWindow: { try await locator.locate(path: $0, in: $1) }, minimizesOtherWindows: false)
             do {
-                try await keeping.apply([.vscode(path: list[3].exactPath)], in: managed(), columnsArea: nil)
+                try await keeping.apply([.vscode(path: list[3].exactPath)], in: managed(), placement: nil)
                 check("settings off: completes", true)
             } catch {
                 check("settings off: completes", false, error.localizedDescription)

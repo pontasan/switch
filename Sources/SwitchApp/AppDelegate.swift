@@ -6,6 +6,7 @@ import os
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBarController: MenuBarController?
+    private var menuMirror: MenuMirrorController?
     private var panelController: WindowPanelController?
     private var vscodeResolver: VSCodeWindowResolver?
     private var currentSwitch: Task<Void, Never>?
@@ -200,6 +201,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             refreshApplications()
         })
         refreshApplications()
+        let mirror = MenuMirrorController(isEnabled: { [settings] in settings.mirrorsMenu },
+                                          placement: { [settings] in settings.menuMirrorPlacement },
+                                          menuBarAppearance: { [weak self] in self?.menuBarController?.menuBarAppearance },
+                                          onFailure: { [weak self] in self?.present($0.localizedDescription) })
+        menuMirror = mirror
+        settings.onChange = { [weak mirror] in mirror?.refresh() }
+        menuBarController?.observeMenuBarAppearance { [weak mirror] in mirror?.refresh() }
+        mirror.start()
         // The keys start from the window in front, which a switch has just changed.
         refreshAfterSwitch = { refreshApplications() }
         let monitor = WindowShortcutMonitor { [weak self, weak panel, resolver] command in
@@ -260,7 +269,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Permission can arrive at any time, and using it should not need a relaunch.
         permissionObserver = DistributedNotificationCenter.default().addObserver(
             forName: Self.permissionChanged, object: nil, queue: .main
-        ) { [weak panel, weak monitor, resolver] _ in
+        ) { [weak self, weak panel, weak monitor, resolver] _ in
             // The notification can come before the new answer is available, as far as is known here,
             // so the answer is read a moment later.
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.permissionSettle) {
@@ -274,6 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                     panel?.setHasPermission(trusted)
                     refreshApplications()
+                    self?.menuMirror?.refresh()
                 }
             }
         }
@@ -322,15 +332,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             present(WindowPanelController.permissionMessage)
             return
         }
-        var columnsArea: CGRect?
-        if settings.arrangesWindows {
+        var placement: WindowPlacement?
+        // The settings menu keeps centering and arranging from being on at once.
+        if settings.centersWindows || settings.arrangesWindows {
             let screens = NSScreen.screens
             guard let primary = screens.first,
                   let index = WindowLayout.screenIndex(containing: NSEvent.mouseLocation, in: screens.map(\.frame)) else {
                 present("There is no screen to arrange windows on.")
                 return
             }
-            columnsArea = WindowLayout.accessibilityFrame(appKitFrame: screens[index].visibleFrame, primaryScreenHeight: primary.frame.height)
+            let height = primary.frame.height
+            let visible = WindowLayout.accessibilityFrame(appKitFrame: screens[index].visibleFrame, primaryScreenHeight: height)
+            placement = settings.centersWindows
+                ? .centered(display: WindowLayout.accessibilityFrame(appKitFrame: screens[index].frame, primaryScreenHeight: height), visible: visible)
+                : .columns(visible)
         }
         let minimizesOtherWindows = settings.minimizesOtherWindows
         let locator = vscodeLocator
@@ -351,7 +366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await previous?.value
             defer { waitingSwitches -= 1 }
             do {
-                try await switcher.apply(windows.map(\.selection), in: application.application, columnsArea: columnsArea)
+                try await switcher.apply(windows.map(\.selection), in: application.application, placement: placement)
             } catch {
                 present(error.localizedDescription)
             }

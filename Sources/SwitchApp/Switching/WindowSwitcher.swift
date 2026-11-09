@@ -7,6 +7,8 @@ protocol ManagedWindow: AnyObject {
     var isFullScreen: Bool { get }
     /// False once the window has been closed or its application has quit.
     var exists: Bool { get }
+    /// Position and size in Accessibility coordinates, or nil when the application does not say.
+    var frame: CGRect? { get }
     func isSame(as other: ManagedWindow) -> Bool
     func setMinimized(_ minimized: Bool) throws
     func raise() throws
@@ -37,6 +39,15 @@ enum SelectedWindow {
     case ptermTerminal(id: String)
 }
 
+/// Where the chosen windows go, on the display they are switched on.
+enum WindowPlacement: Equatable {
+    /// Equal columns that fill the area.
+    case columns(CGRect)
+    /// Each window keeps its size. They stand side by side, and the group is in the center of
+    /// the display, clear of the menu bar and the Dock (the visible area).
+    case centered(display: CGRect, visible: CGRect)
+}
+
 enum WindowLayout {
     /// Equal columns from left to right, in the order the windows were chosen.
     static func columns(count: Int, in area: CGRect) -> [CGRect] {
@@ -44,6 +55,21 @@ enum WindowLayout {
         let width = (area.width / CGFloat(count)).rounded(.down)
         return (0..<count).map { index in
             CGRect(x: area.minX + CGFloat(index) * width, y: area.minY, width: width, height: area.height)
+        }
+    }
+
+    /// Windows of these sizes side by side, in the given order, with the group in the center of
+    /// the display itself and each window centered from top to bottom, as the panel is. They move
+    /// only as far as it takes to stay in the visible area, clear of the menu bar and the Dock.
+    /// A group wider or a window taller than the visible area starts at its left or top edge,
+    /// so that the title bar stays reachable. Accessibility coordinates: the top is minY.
+    static func centered(sizes: [CGSize], display: CGRect, visible: CGRect) -> [CGRect] {
+        let total = sizes.reduce(0) { $0 + $1.width }
+        var x = max(min((display.midX - total / 2).rounded(), visible.maxX - total), visible.minX)
+        return sizes.map { size in
+            let y = max(min((display.midY - size.height / 2).rounded(), visible.maxY - size.height), visible.minY)
+            defer { x += size.width }
+            return CGRect(x: x, y: y, width: size.width, height: size.height)
         }
     }
 
@@ -76,7 +102,8 @@ struct WindowSwitchError: LocalizedError, Equatable {
 
 /// Applies a selection: the chosen windows come to the front and share the whole
 /// area in equal columns (a single window fills it), and the application's other
-/// windows are minimized. Arranging and minimizing can each be turned off. Windows of
+/// windows are minimized. Instead of columns, the chosen windows can keep their size and
+/// move to the center of the area, or stay where they are. Minimizing can be turned off. Windows of
 /// other applications are never touched.
 ///
 /// Not on the main thread: every request waits for the application's answer, and an
@@ -98,8 +125,8 @@ struct WindowSwitcher {
     }
     var minimizesOtherWindows = true
 
-    /// Without an area, the chosen windows keep the size and place they have.
-    func apply(_ selection: [SelectedWindow], in application: ManagedApplication, columnsArea: CGRect?) async throws {
+    /// Without a placement, the chosen windows keep the size and place they have.
+    func apply(_ selection: [SelectedWindow], in application: ManagedApplication, placement: WindowPlacement?) async throws {
         let chosen = try await resolve(selection, in: application)
 
         let restoring = chosen.filter(\.isMinimized)
@@ -109,8 +136,22 @@ struct WindowSwitcher {
         try await waitUntilRestored(restoring)
         // A full screen window owns its Space and cannot be given a frame.
         let arranged = chosen.filter { !$0.isFullScreen }
-        if let columnsArea, !arranged.isEmpty {
-            for (window, frame) in zip(arranged, WindowLayout.columns(count: arranged.count, in: columnsArea)) {
+        if let placement, !arranged.isEmpty {
+            let frames: [CGRect]
+            switch placement {
+            case .columns(let area):
+                frames = WindowLayout.columns(count: arranged.count, in: area)
+            case .centered(let display, let visible):
+                // Read after the restore above: a window in the Dock can report another size.
+                let sizes = try arranged.map { window -> CGSize in
+                    guard let frame = window.frame else {
+                        throw WindowSwitchError(messages: ["A window did not report its size, so it could not be centered."])
+                    }
+                    return frame.size
+                }
+                frames = WindowLayout.centered(sizes: sizes, display: display, visible: visible)
+            }
+            for (window, frame) in zip(arranged, frames) {
                 try await retryingWhileBusy(window) { try window.setFrame(frame) }
             }
         }

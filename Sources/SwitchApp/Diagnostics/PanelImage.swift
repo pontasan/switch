@@ -20,6 +20,7 @@ enum PanelImage {
         let isMinimized = false
         let isFullScreen = false
         let exists = true
+        let frame: CGRect? = nil
         func isSame(as other: ManagedWindow) -> Bool { false }
         func setMinimized(_ minimized: Bool) throws {}
         func raise() throws {}

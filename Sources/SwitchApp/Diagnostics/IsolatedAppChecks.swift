@@ -252,7 +252,7 @@ enum IsolatedAppChecks {
             let previous = switching
             switching = Task { @MainActor in
                 await previous?.value
-                try? await switcher.apply(chosen.map(\.selection), in: application.application, columnsArea: columns)
+                try? await switcher.apply(chosen.map(\.selection), in: application.application, placement: .columns(columns))
                 await FrontWindow.waitUntilSettled(fixture.processIdentifier, atMost: inFlight.windowCountWhenDone) { thisSwitch == newestSwitch }
                 if thisSwitch == newestSwitch {
                     switchInFlight = nil
@@ -1095,7 +1095,7 @@ enum IsolatedAppChecks {
         for (round, indexes) in selections.enumerated() {
             let chosen = indexes.map { all[$0] }
             do {
-                try await switcher.apply(chosen.map { .direct($0) }, in: managed, columnsArea: area)
+                try await switcher.apply(chosen.map { .direct($0) }, in: managed, placement: .columns(area))
                 check("round \(round) \(indexes): completes", true)
             } catch {
                 check("round \(round) \(indexes): completes", false, error.localizedDescription)
@@ -1116,7 +1116,7 @@ enum IsolatedAppChecks {
         for round in 0..<6 {
             let chosen = [all[round % 2]]
             do {
-                try await switcher.apply(chosen.map { .direct($0) }, in: managed, columnsArea: area)
+                try await switcher.apply(chosen.map { .direct($0) }, in: managed, placement: .columns(area))
                 check("fast round \(round): completes", true)
             } catch {
                 check("fast round \(round): completes", false, error.localizedDescription)

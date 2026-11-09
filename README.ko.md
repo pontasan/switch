@@ -44,25 +44,21 @@ Switch는 선택한 윈도우만 표시하고 나머지는 최소화합니다. �
 
 <img src="Resources/pinned-windows.png" alt="주황색 선이 고정한 윈도우 3개를 잇고, 단축키가 다음 윈도우를 선택한 모습" width="350">
 
-## pterm 지원
-
-하나의 윈도우에서 여러 터미널을 관리하는 터미널 앱 [pterm](https://github.com/pontasan/pterm)을 기본 지원합니다.
-
-pterm 받기: https://github.com/pontasan/pterm
-
 ## 설정
 
 메뉴 막대 아이콘 오른쪽 클릭의 `Settings` 또는 패널 오른쪽 아래의 톱니바퀴에서 바꿀 수 있습니다. 변경 사항은 바로 적용되고 다시 시작해도 유지됩니다.
 
 | 메뉴 막대 아이콘 오른쪽 클릭 | 패널 오른쪽 아래의 톱니바퀴 |
 | --- | --- |
-| <img src="Resources/settings-menubar.png" alt="Settings가 있는 오른쪽 클릭 메뉴" width="254"> | <img src="Resources/settings-menu.png" alt="톱니바퀴에서 연 설정 메뉴" width="252"> |
+| <img src="Resources/settings-menubar.png" alt="오른쪽 클릭 메뉴에서 Settings를 열어 모든 설정이 나열된 모습" width="463"> | <img src="Resources/settings-menu.png" alt="톱니바퀴에서 연 설정 메뉴" width="300"> |
 
 | 설정 | 기본값 | 의미 | 유용한 경우 |
 | --- | --- | --- | --- |
 | `Arrange Windows Automatically` | 켬 | 선택한 윈도우를 화면에 맞춤(여러 개면 나란히 배치) | 와이드 디스플레이나 Apple Vision Pro 가상 디스플레이에서 끄면 윈도우의 크기와 위치를 유지 |
+| `Center Windows on Display` | 끔 | 전환할 때마다 선택한 윈도우를 크기를 유지한 채 디스플레이 중앙으로 이동(여러 개면 나란히 놓은 전체를 중앙에 배치). 켜면 `Arrange Windows Automatically`가 꺼지며, 반대도 마찬가지 | Apple Vision Pro 가상 디스플레이나 와이드 디스플레이에서 윈도우 크기를 바꾸지 않고 정면으로 가져오고 싶을 때 켜기 |
 | `Minimize Other Windows` | 켬 | 같은 앱의 다른 윈도우를 Dock으로 보냄 | 다른 윈도우도 보면서 작업할 때 끄기 |
 | `Show Panel in Center of Display` | 끔 | 패널을 아이콘 아래가 아닌 디스플레이 중앙에 열기 | 와이드 디스플레이처럼 아이콘이 작업 위치에서 멀 때 켜기 |
+| `App Menu in Menu Bar` | `Off` | 앞에 있는 앱의 메뉴 제목을 메뉴 막대 중앙에도 표시. 클릭하면 그 메뉴가 열리고, 선택한 항목은 앱에서 실행됨. 실제 메뉴에서 ⌥ 등을 누를 때만 나오는 항목은 Apple 메뉴, macOS가 모든 앱에 추가하는 항목, 앱 자체 인터페이스 파일에 표시된 항목이면 실제 메뉴처럼 숨김. 그 밖의 그런 항목은 항상 나열함. Switch가 이미 쓰는 손쉬운 사용 권한으로 동작하며, 권한이 없으면 아무것도 표시하지 않음. 하위 메뉴에서 표시 위치를 고르면 켜짐: `Automatic`(메뉴 막대 중앙이 비어 있으면 그곳에, 노치가 있는 화면이거나 실제 메뉴 등과 겹치면 메뉴 막대 바로 아래에 유리 배경으로 표시. 앞쪽 윈도우가 있는 화면마다 판정), `In Menu Bar`, `Below Menu Bar on Glass` | 와이드 디스플레이나 Apple Vision Pro 가상 디스플레이에서 실제 메뉴가 왼쪽 끝이라 멀 때 켜기 |
 
 | | |
 | --- | --- |
@@ -81,6 +77,30 @@ pterm 받기: https://github.com/pontasan/pterm
 - **Liquid Glass** — 패널에 macOS 표준 글래스를 사용합니다
 - **로그인 시 실행** — 처음 실행할 때부터 켜져 있습니다. 오른쪽 클릭 메뉴의 `Launch at Login`에서 끌 수 있습니다
 
+## 앱 메뉴를 눈앞에
+
+와이드 디스플레이나 Apple Vision Pro 가상 디스플레이에서는 메뉴 막대가 길게 늘어나, 앱 메뉴가 화면 **맨 왼쪽**에 동떨어져 있습니다. **'파일'이나 '편집'을 쓸 때마다 포인터를 화면 끝까지 한참 옮겼다가 다시 돌아와야 합니다.**
+
+Switch는 지금 쓰는 앱의 메뉴를 메뉴 막대 중앙에도 보여 줍니다.
+
+<p>
+<b>메뉴 막대 중앙에 표시</b><br>
+메뉴 제목을 클릭하면 익숙한 메뉴가 그 자리에서 열립니다.<br>
+<img src="Resources/app-menu-in-menubar.png" alt="메뉴 막대 중앙에 표시된 VS Code의 메뉴: Code, File, Edit, Selection, View, Go, Run, Terminal, Window, Help" width="620">
+</p>
+
+<p>
+<b>노치가 있는 화면</b><br>
+MacBook처럼 메뉴 막대 가운데에 노치가 있는 화면에서는 메뉴 막대 바로 아래의 유리 띠에 표시합니다.<br>
+<img src="Resources/app-menu-on-glass.png" alt="원래 메뉴는 왼쪽 끝에 그대로 있고, 화면 중앙의 메뉴 막대 바로 아래 유리 띠에 표시된 StarUML의 메뉴" width="820">
+</p>
+
+<p>
+<b>켜는 방법</b><br>
+<a href="#설정">설정</a>의 <code>App Menu in Menu Bar</code>에서 표시 위치를 고르세요. <code>Automatic</code>을 고르면 화면마다 알아서 정합니다. 처음에는 꺼져 있습니다.<br>
+<img src="Resources/app-menu-settings.png" alt="설정의 App Menu in Menu Bar와 Off, Automatic, In Menu Bar, Below Menu Bar on Glass 선택지" width="420">
+</p>
+
 ## 개인정보 보호 및 보안
 
 외부 라이브러리에 의존하지 않으며, 네트워크에 연결하는 기능도 없습니다. macOS는 샌드박스 앱이 다른 앱의 윈도우를 제어하는 것을 허용하지 않으므로, Switch는 샌드박스를 사용하지 않고 App Store 외부에서 배포됩니다. 릴리스 버전은 Apple의 코드 서명과 공증을 받았습니다.
@@ -88,6 +108,12 @@ pterm 받기: https://github.com/pontasan/pterm
 Switch는 윈도우를 읽고 배치하기 위해 손쉬운 사용 권한이 필요하며, 실행할 때 권한을 요청합니다. 허용하면 다시 시작하지 않아도 바로 사용할 수 있습니다.
 
 비공개 API는 하나만 사용합니다. 손쉬운 사용 윈도우를 윈도우 번호와 연결하는 `_AXUIElementGetWindow`입니다.
+
+## pterm 지원
+
+하나의 윈도우에서 여러 터미널을 관리하는 터미널 앱 [pterm](https://github.com/pontasan/pterm)을 기본 지원합니다.
+
+pterm 받기: https://github.com/pontasan/pterm
 
 ## 시스템 요구 사항
 

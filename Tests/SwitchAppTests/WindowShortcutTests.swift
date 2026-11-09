@@ -279,6 +279,7 @@ final class KeyboardSessionTests: XCTestCase {
         var isMinimized = false
         var isFullScreen = false
         var exists = true
+        var frame: CGRect?
         func isSame(as other: ManagedWindow) -> Bool { self === other }
         func setMinimized(_ minimized: Bool) throws {}
         func raise() throws {}

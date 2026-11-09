@@ -321,7 +321,7 @@ enum RealWindowSelfTest {
         }
         func apply(_ chosen: [AccessibilityWindow], _ name: String) async {
             do {
-                try await switcher.apply(chosen.map { .direct($0) }, in: application, columnsArea: area)
+                try await switcher.apply(chosen.map { .direct($0) }, in: application, placement: .columns(area))
                 check("\(name): completes without error", true)
             } catch {
                 check("\(name): completes without error", false, error.localizedDescription)
@@ -354,7 +354,7 @@ enum RealWindowSelfTest {
         }
 
         let timed = Date()
-        try? await switcher.apply([.direct(all[0])], in: application, columnsArea: area)
+        try? await switcher.apply([.direct(all[0])], in: application, placement: .columns(area))
         let firstApplied = Date().timeIntervalSince(timed)
         checks.append(Check(name: "first selection: apply returned in ms", passed: true, detail: "\(Int(firstApplied * 1000))"))
         // How long the first selection takes to reach the top, and whether it ever does.
@@ -394,7 +394,7 @@ enum RealWindowSelfTest {
                 let wasFront = NSWorkspace.shared.frontmostApplication == initial
                 let chosen = [all[round % 2]]
                 do {
-                    try await switcher.apply(chosen.map { .direct($0) }, in: application, columnsArea: area)
+                    try await switcher.apply(chosen.map { .direct($0) }, in: application, placement: .columns(area))
                 } catch {
                     check("from another application: round \(round) completes", false, error.localizedDescription)
                 }
@@ -426,7 +426,7 @@ enum RealWindowSelfTest {
                 await settle(0.7)
                 let freshWindows = await windows(of: fresh, count: 2)
                 let managed = AccessibilityApplication(application: fresh)
-                try? await switcher.apply([.direct(freshWindows[round % 2])], in: managed, columnsArea: area)
+                try? await switcher.apply([.direct(freshWindows[round % 2])], in: managed, placement: .columns(area))
                 let start = Date()
                 var reached = false
                 while Date().timeIntervalSince(start) < 3 {
@@ -446,13 +446,13 @@ enum RealWindowSelfTest {
         // Selections in quick succession, with animations still running. Each runs to
         // completion before the next, as the app delegate queues them.
         for round in 0..<8 {
-            try? await switcher.apply([.direct(all[round % 2])], in: application, columnsArea: area)
+            try? await switcher.apply([.direct(all[round % 2])], in: application, placement: .columns(area))
         }
         await settle(3)
         check("rapid: the last chosen window is not minimized", !all[1].isMinimized, "minimized after the last selection")
         check("rapid: the previous window is minimized", all[0].isMinimized, "visible after the last selection")
         for pair in [[0, 1], [1, 2], [2, 3], [3, 0]] {
-            try? await switcher.apply(pair.map { .direct(all[$0]) }, in: application, columnsArea: area)
+            try? await switcher.apply(pair.map { .direct(all[$0]) }, in: application, placement: .columns(area))
         }
         await settle(3)
         let lastPair = [all[3], all[0]]
@@ -472,7 +472,7 @@ enum RealWindowSelfTest {
         await settle(2)
         check("full screen: the window reports full screen", target.isFullScreen)
         do {
-            try await switcher.apply([.direct(target)], in: fullScreenManaged, columnsArea: area)
+            try await switcher.apply([.direct(target)], in: fullScreenManaged, placement: .columns(area))
             check("full screen: selecting it is not an error", true)
         } catch {
             check("full screen: selecting it is not an error", false, error.localizedDescription)
@@ -559,7 +559,7 @@ enum RealWindowSelfTest {
         }
 
         // The settings: a window keeps its own size and place, and the others stay out.
-        try? await switcher.apply([.direct(all[0])], in: application, columnsArea: area)
+        try? await switcher.apply([.direct(all[0])], in: application, placement: .columns(area))
         await settle(2.2)
         let keeping = WindowSwitcher(locateVSCodeWindow: { _, _ in fatalError("No VS Code in this test") }, minimizesOtherWindows: false)
         let ownFrame = CGRect(x: area.minX + 40, y: area.minY + 40, width: 500, height: 350)
@@ -567,7 +567,7 @@ enum RealWindowSelfTest {
         await settle()
         let frontFrame = all[0].frame
         do {
-            try await keeping.apply([.direct(all[1])], in: application, columnsArea: nil)
+            try await keeping.apply([.direct(all[1])], in: application, placement: nil)
             check("settings off: completes without error", true)
         } catch {
             check("settings off: completes without error", false, error.localizedDescription)
@@ -578,7 +578,7 @@ enum RealWindowSelfTest {
         check("settings off: the other window is not minimized", !all[0].isMinimized)
         check("settings off: the other window keeps its size and place", frontFrame.map { near(all[0].frame, $0) } ?? false, String(describing: all[0].frame))
         check("settings off: a window in the Dock stays there", all[3].isMinimized)
-        try? await switcher.apply([.direct(all[0])], in: application, columnsArea: area)
+        try? await switcher.apply([.direct(all[0])], in: application, placement: .columns(area))
         await settle(2.2)
 
         // A window that cannot be resized.
@@ -586,7 +586,7 @@ enum RealWindowSelfTest {
         let fixedWindows = await windows(of: fixed, count: 2)
         let frameBefore = fixedWindows[1].frame
         do {
-            try await switcher.apply([.direct(fixedWindows[0]), .direct(fixedWindows[1])], in: fixedManaged, columnsArea: area)
+            try await switcher.apply([.direct(fixedWindows[0]), .direct(fixedWindows[1])], in: fixedManaged, placement: .columns(area))
             check("fixed size: reported or arranged", near(fixedWindows[0].frame, WindowLayout.columns(count: 2, in: area)[0]),
                   "no error, and the window did not take the frame: \(String(describing: fixedWindows[0].frame))")
         } catch {

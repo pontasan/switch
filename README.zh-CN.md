@@ -44,25 +44,21 @@ Switch 只显示你选择的窗口，并最小化其余窗口。之后按下一�
 
 <img src="Resources/pinned-windows.png" alt="橙色线条连接 3 个已固定的窗口，快捷键选中了下一个窗口" width="350">
 
-## 为 pterm 打造
-
-原生支持 [pterm](https://github.com/pontasan/pterm)，一款在单个窗口中管理多个终端的终端应用。
-
-获取 pterm：https://github.com/pontasan/pterm
-
 ## 设置
 
 可通过右键点击菜单栏图标选择 `Settings`，或点击面板右下角的齿轮进行更改。更改立即生效，重启后仍会保留。
 
 | 右键点击菜单栏图标 | 面板右下角的齿轮 |
 | --- | --- |
-| <img src="Resources/settings-menubar.png" alt="包含 Settings 的右键菜单" width="254"> | <img src="Resources/settings-menu.png" alt="从齿轮打开的设置菜单" width="252"> |
+| <img src="Resources/settings-menubar.png" alt="在右键菜单中打开 Settings，列出所有设置" width="463"> | <img src="Resources/settings-menu.png" alt="从齿轮打开的设置菜单" width="300"> |
 
 | 设置 | 默认 | 作用 | 适用场景 |
 | --- | --- | --- | --- |
 | `Arrange Windows Automatically` | 开 | 让所选窗口适应屏幕（多个时并排） | 在宽屏显示器或 Apple Vision Pro 虚拟显示器上关闭，可保持窗口的大小和位置 |
+| `Center Windows on Display` | 关 | 每次切换时，将所选窗口保持大小移到显示器中央（多个时将并排后的整体置于中央）。开启后 `Arrange Windows Automatically` 会关闭，反之亦然 | 在 Apple Vision Pro 虚拟显示器或宽屏显示器上，想在不改变大小的情况下把窗口移到正前方时开启 |
 | `Minimize Other Windows` | 开 | 将同一应用的其他窗口收进程序坞 | 需要同时查看其他窗口时关闭 |
 | `Show Panel in Center of Display` | 关 | 在显示器中央而不是图标下方打开面板 | 在宽屏显示器等图标离工作位置较远时开启 |
+| `App Menu in Menu Bar` | `Off` | 在菜单栏中央也显示前台应用的菜单标题。点击即打开该菜单，所选项目在应用中执行。真实菜单中只有按住 ⌥ 等键时才出现的项目，若属于 Apple 菜单、macOS 为所有应用添加的项目，或在应用自身界面文件中有标记，则与真实菜单一样隐藏；其他此类项目始终列出。使用 Switch 已在用的辅助功能权限，没有权限时不显示任何内容。在子菜单中选择显示位置即开启：`Automatic`（菜单栏中央空闲时显示在那里，在有刘海的屏幕上或会与真实菜单等重叠时，以玻璃效果显示在菜单栏正下方；按前台窗口所在的屏幕判断）、`In Menu Bar`、`Below Menu Bar on Glass` | 在宽屏显示器或 Apple Vision Pro 虚拟显示器上，真实菜单远在左端时开启 |
 
 | | |
 | --- | --- |
@@ -81,6 +77,30 @@ Switch 只显示你选择的窗口，并最小化其余窗口。之后按下一�
 - **Liquid Glass** — 面板使用 macOS 标准玻璃效果
 - **登录时启动** — 首次启动后即开启。可在右键菜单的 `Launch at Login` 中关闭
 
+## 应用菜单，就在眼前
+
+在宽屏显示器或 Apple Vision Pro 虚拟显示器上，菜单栏被拉得很长，应用菜单被挤到屏幕的**最左边**。**每次要用“文件”或“编辑”，都得把指针一路移到屏幕另一端，再移回来。**
+
+Switch 会在菜单栏中央也显示当前应用的菜单。
+
+<p>
+<b>显示在菜单栏中央</b><br>
+点击菜单标题，熟悉的菜单就在原地展开。<br>
+<img src="Resources/app-menu-in-menubar.png" alt="显示在菜单栏中央的 VS Code 菜单：Code、File、Edit、Selection、View、Go、Run、Terminal、Window、Help" width="620">
+</p>
+
+<p>
+<b>有刘海的屏幕</b><br>
+在菜单栏中间有刘海的屏幕上（如 MacBook），菜单会显示在菜单栏正下方的玻璃条上。<br>
+<img src="Resources/app-menu-on-glass.png" alt="原本的菜单仍在左边，StarUML 的菜单显示在屏幕中央、菜单栏正下方的玻璃条上" width="820">
+</p>
+
+<p>
+<b>如何开启</b><br>
+在<a href="#设置">设置</a>的 <code>App Menu in Menu Bar</code> 中选择显示位置。选择 <code>Automatic</code> 会按每块屏幕自动决定。默认关闭。<br>
+<img src="Resources/app-menu-settings.png" alt="设置中的 App Menu in Menu Bar，以及 Off、Automatic、In Menu Bar、Below Menu Bar on Glass 选项" width="420">
+</p>
+
 ## 隐私与安全
 
 没有任何第三方依赖，也没有任何连接网络的功能。macOS 不允许沙盒应用控制其他应用的窗口，因此 Switch 未使用沙盒，并在 App Store 之外分发。发布版本已由 Apple 进行代码签名和公证。
@@ -88,6 +108,12 @@ Switch 只显示你选择的窗口，并最小化其余窗口。之后按下一�
 Switch 需要辅助功能权限才能读取和排列窗口，并会在启动时请求该权限。授权后无需重新启动即可使用。
 
 Switch 仅使用一个私有 API：`_AXUIElementGetWindow`，用于将辅助功能窗口与其窗口编号对应起来。
+
+## 为 pterm 打造
+
+原生支持 [pterm](https://github.com/pontasan/pterm)，一款在单个窗口中管理多个终端的终端应用。
+
+获取 pterm：https://github.com/pontasan/pterm
 
 ## 系统要求
 

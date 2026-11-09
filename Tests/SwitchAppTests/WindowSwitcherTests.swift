@@ -67,6 +67,7 @@ private final class SlowRestoringWindow: ManagedWindow {
 
     let isFullScreen = false
     let exists = true
+    let frame: CGRect? = nil
     func isSame(as other: ManagedWindow) -> Bool { self === other }
     func setMinimized(_ minimized: Bool) throws {
         log.events.append("restore requested")
@@ -167,7 +168,7 @@ final class WindowSwitcherTests: XCTestCase {
         let switcher = WindowSwitcher(locateVSCodeWindow: { _, _ in preconditionFailure("not a VS Code selection") },
                                       newerSelectionIsWaiting: { true })
         let start = Date()
-        try await switcher.apply([.direct(chosen)], in: application, columnsArea: area)
+        try await switcher.apply([.direct(chosen)], in: application, placement: .columns(area))
         XCTAssertLessThan(Date().timeIntervalSince(start), 0.3)
     }
 
@@ -176,6 +177,66 @@ final class WindowSwitcherTests: XCTestCase {
         XCTAssertEqual(frames, [CGRect(x: 100, y: 25, width: 300, height: 700),
                                 CGRect(x: 400, y: 25, width: 300, height: 700),
                                 CGRect(x: 700, y: 25, width: 300, height: 700)])
+    }
+
+    /// A 1000 x 800 display with a 25-point menu bar and a 75-point Dock at the bottom.
+    private let display = CGRect(x: 0, y: 0, width: 1000, height: 800)
+    private let visible = CGRect(x: 0, y: 25, width: 1000, height: 700)
+
+    func testACenteredWindowKeepsItsSizeInTheCenterOfTheDisplay() {
+        let frames = WindowLayout.centered(sizes: [CGSize(width: 400, height: 300)], display: display, visible: visible)
+        XCTAssertEqual(frames, [CGRect(x: 300, y: 250, width: 400, height: 300)])
+    }
+
+    func testCenteredWindowsStandSideBySideAsOneGroup() {
+        let frames = WindowLayout.centered(sizes: [CGSize(width: 300, height: 200), CGSize(width: 200, height: 400)],
+                                           display: display, visible: visible)
+        XCTAssertEqual(frames, [CGRect(x: 250, y: 300, width: 300, height: 200),
+                                CGRect(x: 550, y: 200, width: 200, height: 400)])
+    }
+
+    func testACenteredWindowMovesOnlyAsFarAsItTakesToClearTheMenuBarAndTheDock() {
+        let tall = WindowLayout.centered(sizes: [CGSize(width: 400, height: 680)], display: display, visible: visible)
+        XCTAssertEqual(tall, [CGRect(x: 300, y: 45, width: 400, height: 680)], "the bottom stops at the Dock")
+        let topDock = WindowLayout.centered(sizes: [CGSize(width: 400, height: 680)], display: display,
+                                            visible: CGRect(x: 0, y: 100, width: 1000, height: 700))
+        XCTAssertEqual(topDock.first?.minY, 100, "the top stops below whatever is above")
+    }
+
+    func testWhatIsLargerThanTheVisibleAreaStartsAtItsTopLeft() {
+        let frames = WindowLayout.centered(sizes: [CGSize(width: 700, height: 900), CGSize(width: 700, height: 300)],
+                                           display: display, visible: visible)
+        XCTAssertEqual(frames, [CGRect(x: 0, y: 25, width: 700, height: 900),
+                                CGRect(x: 700, y: 250, width: 700, height: 300)], "the title bars stay reachable")
+    }
+
+    func testCenteredPlacementMovesTheChosenWindowsAndKeepsTheirSize() async throws {
+        let log = EventLog()
+        let application = FakeApplication(log: log)
+        let chosen = FakeWindow("chosen", minimized: true, log: log), other = FakeWindow("other", log: log)
+        chosen.frame = CGRect(x: 10, y: 40, width: 400, height: 300)
+        application.all = [other, chosen]
+
+        try await noVSCode.apply([.direct(chosen)], in: application, placement: .centered(display: display, visible: visible))
+
+        XCTAssertEqual(chosen.frame, CGRect(x: 300, y: 250, width: 400, height: 300))
+        XCTAssertTrue(other.isMinimized, "minimizing is a separate choice")
+        XCTAssertEqual(log.events, ["restore chosen", "frame chosen", "activate", "raise chosen", "minimize other"])
+    }
+
+    func testAWindowThatDoesNotSayItsSizeIsReportedNotGuessed() async throws {
+        let log = EventLog()
+        let application = FakeApplication(log: log)
+        let chosen = FakeWindow("chosen", log: log)
+        application.all = [chosen]
+
+        do {
+            try await noVSCode.apply([.direct(chosen)], in: application, placement: .centered(display: display, visible: visible))
+            XCTFail("a window without a size cannot be centered")
+        } catch let error as WindowSwitchError {
+            XCTAssertEqual(error.messages, ["A window did not report its size, so it could not be centered."])
+        }
+        XCTAssertEqual(log.events, [])
     }
 
     func testAccessibilityFrameFlipsTheVerticalAxis() {
@@ -191,7 +252,7 @@ final class WindowSwitcherTests: XCTestCase {
         let chosen = FakeWindow("chosen", log: log), other = FakeWindow("other", log: log)
         application.all = [other, chosen]
 
-        try await noVSCode.apply([.direct(chosen)], in: application, columnsArea: area)
+        try await noVSCode.apply([.direct(chosen)], in: application, placement: .columns(area))
 
         XCTAssertEqual(chosen.frame, area)
         XCTAssertFalse(chosen.isMinimized)
@@ -205,7 +266,7 @@ final class WindowSwitcherTests: XCTestCase {
         let chosen = FakeWindow("chosen", minimized: true, log: log), other = FakeWindow("other", log: log)
         application.all = [other, chosen]
 
-        try await noVSCode.apply([.direct(chosen)], in: application, columnsArea: nil)
+        try await noVSCode.apply([.direct(chosen)], in: application, placement: nil)
 
         XCTAssertNil(chosen.frame)
         XCTAssertEqual(log.events, ["restore chosen", "activate", "raise chosen", "minimize other"])
@@ -218,7 +279,7 @@ final class WindowSwitcherTests: XCTestCase {
         application.all = [other, chosen, idle]
         let switcher = WindowSwitcher(locateVSCodeWindow: { _, _ in fatalError("No VS Code in this test") }, minimizesOtherWindows: false)
 
-        try await switcher.apply([.direct(chosen)], in: application, columnsArea: area)
+        try await switcher.apply([.direct(chosen)], in: application, placement: .columns(area))
 
         XCTAssertFalse(other.isMinimized)
         XCTAssertTrue(idle.isMinimized, "a window already in the Dock stays there")
@@ -232,7 +293,7 @@ final class WindowSwitcherTests: XCTestCase {
         application.all = [second, other, first]
         let switcher = WindowSwitcher(locateVSCodeWindow: { _, _ in fatalError("No VS Code in this test") }, minimizesOtherWindows: false)
 
-        try await switcher.apply([.direct(first), .direct(second)], in: application, columnsArea: nil)
+        try await switcher.apply([.direct(first), .direct(second)], in: application, placement: nil)
 
         XCTAssertEqual(log.events, ["activate", "raise second", "raise first"], "the first chosen ends up on top")
     }
@@ -243,7 +304,7 @@ final class WindowSwitcherTests: XCTestCase {
         let first = FakeWindow("first", log: log), second = FakeWindow("second", log: log), other = FakeWindow("other", log: log)
         application.all = [second, other, first]
 
-        try await noVSCode.apply([.direct(first), .direct(second)], in: application, columnsArea: area)
+        try await noVSCode.apply([.direct(first), .direct(second)], in: application, placement: .columns(area))
 
         XCTAssertEqual(first.frame, CGRect(x: 0, y: 25, width: 500, height: 700))
         XCTAssertEqual(second.frame, CGRect(x: 500, y: 25, width: 500, height: 700))
@@ -258,7 +319,7 @@ final class WindowSwitcherTests: XCTestCase {
         let chosen = FakeWindow("chosen", minimized: true, log: log), idle = FakeWindow("idle", minimized: true, log: log)
         application.all = [chosen, idle]
 
-        try await noVSCode.apply([.direct(chosen)], in: application, columnsArea: area)
+        try await noVSCode.apply([.direct(chosen)], in: application, placement: .columns(area))
 
         XCTAssertEqual(log.events, ["restore chosen", "frame chosen", "activate", "raise chosen"])
     }
@@ -271,7 +332,7 @@ final class WindowSwitcherTests: XCTestCase {
         window.busyAnswers = 3
         application.all = [window]
 
-        try await noVSCode.apply([.direct(window)], in: application, columnsArea: area)
+        try await noVSCode.apply([.direct(window)], in: application, placement: .columns(area))
 
         XCTAssertEqual(window.frame, area)
         XCTAssertEqual(log.events, ["frame doc", "activate", "raise doc"])
@@ -287,7 +348,7 @@ final class WindowSwitcherTests: XCTestCase {
 
         let start = Date()
         do {
-            try await noVSCode.apply([.direct(window)], in: application, columnsArea: area)
+            try await noVSCode.apply([.direct(window)], in: application, placement: .columns(area))
             XCTFail("the error should reach the user")
         } catch let error as AccessibilityActionError {
             XCTAssertTrue(error.meansBusy)
@@ -304,7 +365,7 @@ final class WindowSwitcherTests: XCTestCase {
 
         let start = Date()
         do {
-            try await noVSCode.apply([.direct(window)], in: application, columnsArea: area)
+            try await noVSCode.apply([.direct(window)], in: application, placement: .columns(area))
             XCTFail("the error should reach the user")
         } catch is AccessibilityActionError {}
         XCTAssertLessThan(Date().timeIntervalSince(start), 1)
@@ -317,7 +378,7 @@ final class WindowSwitcherTests: XCTestCase {
         let window = SlowRestoringWindow(log: log)
         application.all = [window]
 
-        try await noVSCode.apply([.direct(window)], in: application, columnsArea: area)
+        try await noVSCode.apply([.direct(window)], in: application, placement: .columns(area))
 
         XCTAssertEqual(log.events, ["restore requested", "restore finished", "frame", "activate", "raise"])
     }
@@ -328,7 +389,7 @@ final class WindowSwitcherTests: XCTestCase {
         let application = FakeApplication(log: log)
         let chosen = FakeWindow("chosen", log: log), a = FakeWindow("a", log: log), b = FakeWindow("b", log: log)
         application.all = [a, chosen, b]
-        try await noVSCode.apply([.direct(chosen)], in: application, columnsArea: area)
+        try await noVSCode.apply([.direct(chosen)], in: application, placement: .columns(area))
         XCTAssertEqual(log.events, ["frame chosen", "activate", "raise chosen", "minimize a", "minimize b"])
     }
 
@@ -340,7 +401,7 @@ final class WindowSwitcherTests: XCTestCase {
         application.all = [broken, other, chosen]
 
         do {
-            try await noVSCode.apply([.direct(chosen)], in: application, columnsArea: area)
+            try await noVSCode.apply([.direct(chosen)], in: application, placement: .columns(area))
             XCTFail("expected a failure")
         } catch let error as WindowSwitchError {
             XCTAssertEqual(error.messages, ["stub failure"])
@@ -356,7 +417,7 @@ final class WindowSwitcherTests: XCTestCase {
         application.all = [fixed, second, other]
 
         do {
-            try await noVSCode.apply([.direct(fixed), .direct(second)], in: application, columnsArea: area)
+            try await noVSCode.apply([.direct(fixed), .direct(second)], in: application, placement: .columns(area))
             XCTFail("expected a failure")
         } catch {}
         XCTAssertFalse(other.isMinimized)
@@ -373,7 +434,7 @@ final class WindowSwitcherTests: XCTestCase {
         let locator = VSCodeWindowLocator(opener: opener, applicationURL: { URL(fileURLWithPath: "/Applications/Code.app") })
         let switcher = WindowSwitcher(locateVSCodeWindow: { try await locator.locate(path: $0, in: $1) })
 
-        try await switcher.apply([.vscode(path: alphaURL), .vscode(path: betaURL)], in: application, columnsArea: area)
+        try await switcher.apply([.vscode(path: alphaURL), .vscode(path: betaURL)], in: application, placement: .columns(area))
 
         XCTAssertEqual(opener.opened, [alphaURL, betaURL])
         XCTAssertEqual(alpha.frame?.minX, 0)
@@ -393,7 +454,7 @@ final class WindowSwitcherTests: XCTestCase {
 
         do {
             try await switcher.apply([.vscode(path: "/p/a"), .vscode(path: "/p/b")],
-                                     in: application, columnsArea: area)
+                                     in: application, placement: .columns(area))
             XCTFail("expected a failure")
         } catch let error as WindowSwitchError {
             XCTAssertEqual(error.messages, ["VS Code did not focus a separate window for /p/b."])
@@ -446,7 +507,7 @@ final class WindowSwitcherTests: XCTestCase {
         let full = FakeWindow("full", log: log), normal = FakeWindow("normal", log: log)
         full.isFullScreen = true
         application.all = [full, normal]
-        try await noVSCode.apply([.direct(full), .direct(normal)], in: application, columnsArea: area)
+        try await noVSCode.apply([.direct(full), .direct(normal)], in: application, placement: .columns(area))
         XCTAssertNil(full.frame)
         XCTAssertEqual(normal.frame, area)
     }
@@ -542,7 +603,7 @@ final class WindowSwitcherTests: XCTestCase {
             try? await Task.sleep(nanoseconds: 300_000_000)
             late.isMinimized = false
         }
-        try await noVSCode.apply([.direct(chosen)], in: application, columnsArea: area)
+        try await noVSCode.apply([.direct(chosen)], in: application, placement: .columns(area))
         XCTAssertTrue(late.isMinimized)
     }
 
@@ -1156,7 +1217,7 @@ final class PtermSelectionTests: XCTestCase {
             return window
         }
         let area = CGRect(x: 0, y: 25, width: 1000, height: 700)
-        try await switcher.apply([.ptermTerminal(id: "a"), .ptermTerminal(id: "b")], in: application, columnsArea: area)
+        try await switcher.apply([.ptermTerminal(id: "a"), .ptermTerminal(id: "b")], in: application, placement: .columns(area))
         XCTAssertEqual(asked, [["a", "b"]])
         // Whatever pterm does inside it, the window fills the area alone.
         XCTAssertEqual(window.frame, area)
@@ -1171,7 +1232,7 @@ final class PtermSelectionTests: XCTestCase {
         var switcher = WindowSwitcher(locateVSCodeWindow: { _, _ in throw WindowSwitchError(messages: ["unused"]) })
         switcher.showPtermTerminals = { _, _ in throw WindowSwitchError(messages: ["gone"]) }
         do {
-            try await switcher.apply([.ptermTerminal(id: "a")], in: application, columnsArea: .zero)
+            try await switcher.apply([.ptermTerminal(id: "a")], in: application, placement: .columns(.zero))
             XCTFail("expected a failure")
         } catch {
             XCTAssertEqual(error as? WindowSwitchError, WindowSwitchError(messages: ["gone"]))

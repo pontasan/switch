@@ -44,25 +44,21 @@ In the panel, an orange line joins the pinned windows and points back to the fir
 
 <img src="Resources/pinned-windows.png" alt="Three pinned windows joined by an orange line, with the shortcut on the next one" width="350">
 
-## Built for pterm
-
-Natively supports [pterm](https://github.com/pontasan/pterm), a terminal app that manages multiple terminals in a single window.
-
-Get pterm: https://github.com/pontasan/pterm
-
 ## Settings
 
 Right-click the menu bar icon and choose `Settings`, or click the gear at the bottom right of the panel. Changes apply right away and stay after a restart.
 
 | Right-click the menu bar icon | Gear at the bottom right of the panel |
 | --- | --- |
-| <img src="Resources/settings-menubar.png" alt="The right-click menu with Settings" width="254"> | <img src="Resources/settings-menu.png" alt="The settings menu opened from the gear" width="252"> |
+| <img src="Resources/settings-menubar.png" alt="The right-click menu with Settings open, listing every setting" width="463"> | <img src="Resources/settings-menu.png" alt="The settings menu opened from the gear" width="300"> |
 
 | Setting | Default | What it does | Useful when |
 | --- | --- | --- | --- |
 | `Arrange Windows Automatically` | on | Fits the chosen windows to the screen, side by side if several | Turn off on a wide display or the Apple Vision Pro virtual display, to keep each window's size and place |
+| `Center Windows on Display` | off | Moves the chosen windows to the center of the display at each switch, keeping their size (side by side if several). Turning it on turns off `Arrange Windows Automatically`, and the other way round | Turn on for the Apple Vision Pro virtual display or a wide display, to bring the window in front of you without resizing it |
 | `Minimize Other Windows` | on | Sends the app's other windows to the Dock | Turn off to keep other windows in view |
 | `Show Panel in Center of Display` | off | Opens the panel in the center of the display instead of below the menu bar icon | Turn on when the icon is far from where you work, as on a wide display |
+| `App Menu in Menu Bar` | `Off` | Repeats the front app's menu titles in the middle of the menu bar. Clicking one opens that menu, and choosing an item chooses it in the app. Items the real menu shows only while a key such as Option is held are hidden the same way for the Apple menu, the items macOS adds to every app, and items the app's own interface files mark; any other such item is always listed. Needs the Accessibility permission Switch already uses; without it nothing is shown. The submenu turns it on by choosing where it goes: `Automatic` (in the menu bar where its middle is free, and on glass just below it on a display with a notch or where the middle is taken; judged for the display the front window is on), `In Menu Bar`, or `Below Menu Bar on Glass` | Turn on for a wide display or the Apple Vision Pro virtual display, where the real menu is far to the left |
 
 | | |
 | --- | --- |
@@ -81,6 +77,30 @@ Right-click the menu bar icon and choose `Settings`, or click the gear at the bo
 - **Liquid Glass** — the panel uses the standard macOS glass
 - **Launch at login** — on from the first launch. Turn it off with `Launch at Login` in the right-click menu
 
+## The App Menu, Right Where You Work
+
+On a wide display or the Apple Vision Pro virtual display, the menu bar stretches so far that the app's menus end up at the **far left edge** of the screen. **Every time you need File or Edit, you have to drag the pointer all the way across the screen and back.**
+
+Switch also shows the current app's menus in the middle of the menu bar.
+
+<p>
+<b>In the middle of the menu bar</b><br>
+Click a title and the usual menu opens right there.<br>
+<img src="Resources/app-menu-in-menubar.png" alt="VS Code's menus, Code, File, Edit, Selection, View, Go, Run, Terminal, Window and Help, in the middle of the menu bar" width="620">
+</p>
+
+<p>
+<b>On a display with a notch</b><br>
+When a notch sits in the middle of the menu bar, as on a MacBook, the menus appear on a glass strip just below it.<br>
+<img src="Resources/app-menu-on-glass.png" alt="StarUML's menus on a glass strip just below the menu bar, in the middle of the screen, while the real ones stay at the left" width="820">
+</p>
+
+<p>
+<b>Turn it on</b><br>
+Choose where the menus go under <code>App Menu in Menu Bar</code> in <a href="#settings">Settings</a>. <code>Automatic</code> decides for each display. It is off by default.<br>
+<img src="Resources/app-menu-settings.png" alt="Settings, App Menu in Menu Bar, with Off, Automatic, In Menu Bar and Below Menu Bar on Glass" width="420">
+</p>
+
 ## Privacy and Security
 
 Zero third-party dependencies, and nothing that connects to a network. Switch does not sandbox, because macOS does not let a sandboxed app control other apps' windows, so it is distributed outside the App Store. Releases are code signed and notarized by Apple.
@@ -88,6 +108,12 @@ Zero third-party dependencies, and nothing that connects to a network. Switch do
 Switch needs the Accessibility permission to read and arrange windows, and asks for it on launch. It starts working as soon as you allow it, without a restart.
 
 One private API is used: `_AXUIElementGetWindow`, which ties an Accessibility window to its window number.
+
+## Built for pterm
+
+Natively supports [pterm](https://github.com/pontasan/pterm), a terminal app that manages multiple terminals in a single window.
+
+Get pterm: https://github.com/pontasan/pterm
 
 ## Requirements
 

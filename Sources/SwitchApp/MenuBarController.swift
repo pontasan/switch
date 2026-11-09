@@ -29,6 +29,7 @@ final class MenuBarController: NSObject {
     private let onClick: (NSRect) -> Void
     private let launchAtLogin: LaunchAtLogin?
     private let settings: SwitchSettings?
+    private var appearanceObservation: NSKeyValueObservation?
 
     init(statusBar: NSStatusBar = .system, launchAtLogin: LaunchAtLogin? = nil, settings: SwitchSettings? = nil, onClick: @escaping (NSRect) -> Void) {
         self.launchAtLogin = launchAtLogin
@@ -77,6 +78,16 @@ final class MenuBarController: NSObject {
             return
         }
         clickForTesting()
+    }
+
+    /// How the menu bar looks where the icon is: macOS gives the icon the menu bar's appearance,
+    /// which follows the wallpaper behind it.
+    var menuBarAppearance: NSAppearance? { statusItem.button?.effectiveAppearance }
+
+    func observeMenuBarAppearance(_ onChange: @escaping () -> Void) {
+        appearanceObservation = statusItem.button?.observe(\.effectiveAppearance) { _, _ in
+            DispatchQueue.main.async { onChange() }
+        }
     }
 
     /// Where the icon is on screen, which is what the panel opens below.
