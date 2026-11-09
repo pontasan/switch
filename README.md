@@ -58,7 +58,7 @@ Right-click the menu bar icon and choose `Settings`, or click the gear at the bo
 | `Center Windows on Display` | off | Moves the chosen windows to the center of the display at each switch, keeping their size (side by side if several). Turning it on turns off `Arrange Windows Automatically`, and the other way round | Turn on for the Apple Vision Pro virtual display or a wide display, to bring the window in front of you without resizing it |
 | `Minimize Other Windows` | on | Sends the app's other windows to the Dock | Turn off to keep other windows in view |
 | `Show Panel in Center of Display` | off | Opens the panel in the center of the display instead of below the menu bar icon | Turn on when the icon is far from where you work, as on a wide display |
-| `App Menu in Menu Bar` | `Off` | Repeats the front app's menu titles in the middle of the menu bar. Clicking one opens that menu, and choosing an item chooses it in the app. Items the real menu shows only while a key such as Option is held are hidden the same way for the Apple menu, the items macOS adds to every app, and items the app's own interface files mark; any other such item is always listed. Needs the Accessibility permission Switch already uses; without it nothing is shown. The submenu turns it on by choosing where it goes: `Automatic` (in the menu bar where its middle is free, and on glass just below it on a display with a notch or where the middle is taken; judged for the display the front window is on), `In Menu Bar`, or `Below Menu Bar on Glass` | Turn on for a wide display or the Apple Vision Pro virtual display, where the real menu is far to the left |
+| `App Menu in Menu Bar` | `Off` | Repeats the front app's menu titles in the middle of the menu bar. Clicking one opens that menu, and choosing an item chooses it in the app. Items the real menu shows only while a key such as Option is held are hidden the same way for the Apple menu, the items macOS adds to every app, and items the app's own interface files mark; any other such item is always listed. Needs the Accessibility permission Switch already uses; without it nothing is shown. The submenu turns it on by choosing where it goes: `Automatic` (in the menu bar where its middle is free, on glass just below it where the middle is taken, and not at all on a display with a notch, where the real menu is near; judged for the display the front window is on), `In Menu Bar`, or `Below Menu Bar on Glass` | Turn on for a wide display or the Apple Vision Pro virtual display, where the real menu is far to the left |
 
 | | |
 | --- | --- |
@@ -90,8 +90,8 @@ Click a title and the usual menu opens right there.<br>
 </p>
 
 <p>
-<b>On a display with a notch</b><br>
-When a notch sits in the middle of the menu bar, as on a MacBook, the menus appear on a glass strip just below it.<br>
+<b>On glass below the menu bar</b><br>
+Choose <code>Below Menu Bar on Glass</code> to show the menus on a glass strip just below the menu bar, as here on a MacBook with a notch. <code>Automatic</code> leaves a display with a notch alone.<br>
 <img src="Resources/app-menu-on-glass.png" alt="StarUML's menus on a glass strip just below the menu bar, in the middle of the screen, while the real ones stay at the left" width="820">
 </p>
 

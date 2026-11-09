@@ -158,9 +158,12 @@ enum MenuMirrorLayout {
         case .belowMenuBar:
             return .belowMenuBar(below)
         case .automatic:
-            // The middle of the menu bar is behind a notch (measured: the titles 746-983, the
-            // notch 771.5-956.5), or taken by the real menu or other items on a narrow display.
-            if notch != nil || covered(inBar) != nil { return .belowMenuBar(below) }
+            // A display with a notch is a laptop's own, where the real menu is near enough
+            // (the user's choice). Its middle would be behind the notch (measured: the titles
+            // 746-983, the notch 771.5-956.5).
+            if notch != nil { return .nowhere("the display has a notch") }
+            // The middle is taken by the real menu or other items on a narrow display.
+            if covered(inBar) != nil { return .belowMenuBar(below) }
             return .inMenuBar(inBar)
         }
     }
@@ -176,8 +179,8 @@ enum MenuMirrorLayout {
 
 /// Where the copied menu titles go.
 enum MenuMirrorPlacement: String, CaseIterable {
-    /// In the menu bar where its middle is free; below it, on glass, behind a notch or where
-    /// the middle is taken.
+    /// In the menu bar where its middle is free, below it on glass where the middle is taken,
+    /// and not at all on a display with a notch.
     case automatic
     case inMenuBar
     case belowMenuBar

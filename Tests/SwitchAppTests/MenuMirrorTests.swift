@@ -93,8 +93,10 @@ final class MenuMirrorLayoutTests: XCTestCase {
         XCTAssertEqual(spot(.automatic, wide), .inMenuBar(CGRect(x: 2442, y: 1410, width: 237, height: 30)))
     }
 
-    func testAutomaticGoesBelowANotch() {
-        XCTAssertEqual(spot(.automatic, notched, notch: (771.5, 956.5)), .belowMenuBar(CGRect(x: 738, y: 1051, width: 253, height: 33)))
+    func testAutomaticShowsNothingOnADisplayWithANotch() {
+        XCTAssertEqual(spot(.automatic, notched, notch: (771.5, 956.5)), .nowhere("the display has a notch"))
+        XCTAssertEqual(spot(.belowMenuBar, notched, notch: (771.5, 956.5)), .belowMenuBar(CGRect(x: 738, y: 1051, width: 253, height: 33)),
+                       "chosen by the user, it still goes below the notch")
     }
 
     func testAutomaticGoesBelowWhereTheMiddleIsTaken() {
