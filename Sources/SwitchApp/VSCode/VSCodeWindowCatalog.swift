@@ -129,13 +129,33 @@ struct VSCodeWindowCatalog {
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return []
         }
-        return try Self.savedWindows(stateData: stateData).map { window in
-            VSCodeWindowOrder.SavedWindow(
-                path: try Self.entry(for: window,
-                                     untitledWorkspacesDirectory: untitledWorkspacesDirectory,
-                                     readWorkspaceFile: { try Data(contentsOf: $0) })?.exactPath,
-                bounds: Self.savedBounds(of: window))
+        return try Self.savedWindowsInCreationOrder(stateData: stateData,
+                                                    untitledWorkspacesDirectory: untitledWorkspacesDirectory,
+                                                    readWorkspaceFile: { try Data(contentsOf: $0) })
+    }
+
+    /// Creation-order list of saved windows, or empty when `windowsState` still lists an
+    /// untitled workspace VS Code has already deleted (so the snapshot predates a window
+    /// close or workspace transition and its positions in the list are out of date).
+    static func savedWindowsInCreationOrder(stateData: Data,
+                                            untitledWorkspacesDirectory: URL,
+                                            readWorkspaceFile: (URL) throws -> Data) throws -> [VSCodeWindowOrder.SavedWindow] {
+        let windows = try savedWindows(stateData: stateData)
+        var result: [VSCodeWindowOrder.SavedWindow] = []
+        var hasDeletedUntitledWorkspace = false
+        for window in windows {
+            switch try entry(for: window,
+                             untitledWorkspacesDirectory: untitledWorkspacesDirectory,
+                             readWorkspaceFile: readWorkspaceFile) {
+            case .target(let entry):
+                result.append(VSCodeWindowOrder.SavedWindow(path: entry.exactPath, bounds: entry.bounds))
+            case .untargetable:
+                result.append(VSCodeWindowOrder.SavedWindow(path: nil, bounds: savedBounds(of: window)))
+            case .deletedUntitledWorkspace:
+                hasDeletedUntitledWorkspace = true
+            }
         }
+        return hasDeletedUntitledWorkspace ? [] : result
     }
 
     private static func savedWindows(stateData: Data) throws -> [[String: Any]] {
@@ -174,9 +194,9 @@ struct VSCodeWindowCatalog {
         var seenTargets = Set<String>()
         var result: [VSCodeWindowEntry] = []
         for window in windows {
-            guard let entry = try entry(for: window,
-                                        untitledWorkspacesDirectory: untitledWorkspacesDirectory,
-                                        readWorkspaceFile: readWorkspaceFile) else {
+            guard case .target(let entry) = try entry(for: window,
+                                                      untitledWorkspacesDirectory: untitledWorkspacesDirectory,
+                                                      readWorkspaceFile: readWorkspaceFile) else {
                 continue
             }
             if seenTargets.insert(entry.target.path).inserted {
@@ -189,18 +209,28 @@ struct VSCodeWindowCatalog {
         }
     }
 
-    /// Returns nil for windows that cannot be targeted through a local file URL:
-    /// empty windows, remote windows (SSH, containers, WSL), and virtual
-    /// workspaces.
+    private enum SavedEntry {
+        /// A local folder or workspace that can be targeted by path.
+        case target(VSCodeWindowEntry)
+        /// An open window that cannot be targeted through a local file URL:
+        /// empty windows, remote windows (SSH, containers, WSL), and virtual
+        /// workspaces. Holds its place in creation order.
+        case untargetable
+        /// An untitled workspace whose `workspace.json` VS Code has already deleted
+        /// (when closing the window, saving the workspace as a file, or opening another
+        /// folder in it) before rewriting `windowsState` on the next window blur.
+        case deletedUntitledWorkspace
+    }
+
     private static func entry(for window: [String: Any],
                               untitledWorkspacesDirectory: URL,
-                              readWorkspaceFile: (URL) throws -> Data) throws -> VSCodeWindowEntry? {
+                              readWorkspaceFile: (URL) throws -> Data) throws -> SavedEntry {
         let bounds = savedBounds(of: window)
         if let remoteAuthority = window["remoteAuthority"] {
             guard remoteAuthority is String else {
                 throw VSCodeWindowCatalogError.malformedState("remoteAuthority is not a string")
             }
-            return nil
+            return .untargetable
         }
 
         let folderURI = try optionalString(window["folder"], key: "folder")
@@ -219,45 +249,51 @@ struct VSCodeWindowCatalog {
 
         switch (folderURI, workspaceConfigURI) {
         case (nil, nil):
-            return nil
+            return .untargetable
         case (.some, .some):
             throw VSCodeWindowCatalogError.malformedState("window has both folder and workspaceIdentifier")
         case (let folderURI?, nil):
-            guard let folderURL = try localFileURL(folderURI, key: "folder") else { return nil }
-            return VSCodeWindowEntry(kind: .folder,
-                                     displayName: folderURL.lastPathComponent,
-                                     target: folderURL,
-                                     exactPath: try exactPath(ofFileURI: folderURI, key: "folder"),
-                                     bounds: bounds)
+            guard let folderURL = try localFileURL(folderURI, key: "folder") else { return .untargetable }
+            return .target(VSCodeWindowEntry(kind: .folder,
+                                             displayName: folderURL.lastPathComponent,
+                                             target: folderURL,
+                                             exactPath: try exactPath(ofFileURI: folderURI, key: "folder"),
+                                             bounds: bounds))
         case (nil, let configURI?):
             guard let configURL = try localFileURL(configURI, key: "workspaceIdentifier.configURIPath") else {
-                return nil
+                return .untargetable
             }
             let exactConfigPath = try exactPath(ofFileURI: configURI, key: "workspaceIdentifier.configURIPath")
             if isInside(configURL, directory: untitledWorkspacesDirectory) {
-                return VSCodeWindowEntry(kind: .untitledWorkspace,
-                                         displayName: try untitledWorkspaceDisplayName(configURL: configURL,
-                                                                                       readWorkspaceFile: readWorkspaceFile),
-                                         target: configURL,
-                                         exactPath: exactConfigPath,
-                                         bounds: bounds)
+                guard let displayName = try untitledWorkspaceDisplayName(configURL: configURL,
+                                                                         readWorkspaceFile: readWorkspaceFile) else {
+                    return .deletedUntitledWorkspace
+                }
+                return .target(VSCodeWindowEntry(kind: .untitledWorkspace,
+                                                 displayName: displayName,
+                                                 target: configURL,
+                                                 exactPath: exactConfigPath,
+                                                 bounds: bounds))
             }
             let fileName = configURL.lastPathComponent
             let displayName = configURL.pathExtension == "code-workspace"
                 ? configURL.deletingPathExtension().lastPathComponent
                 : fileName
-            return VSCodeWindowEntry(kind: .workspaceFile, displayName: displayName, target: configURL, exactPath: exactConfigPath, bounds: bounds)
+            return .target(VSCodeWindowEntry(kind: .workspaceFile, displayName: displayName, target: configURL, exactPath: exactConfigPath, bounds: bounds))
         }
     }
 
     /// An untitled workspace is named after its first folder, which is the
-    /// folder the user added first.
+    /// folder the user added first. Nil when VS Code has already deleted
+    /// `workspace.json` before rewriting `windowsState`.
     private static func untitledWorkspaceDisplayName(configURL: URL,
-                                                     readWorkspaceFile: (URL) throws -> Data) throws -> String {
+                                                     readWorkspaceFile: (URL) throws -> Data) throws -> String? {
         let path = configURL.path
         let data: Data
         do {
             data = try readWorkspaceFile(configURL)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return nil
         } catch {
             throw VSCodeWindowCatalogError.malformedWorkspace(path: path, reason: "cannot be read: \(error.localizedDescription)")
         }

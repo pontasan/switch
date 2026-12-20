@@ -215,16 +215,86 @@ final class VSCodeWindowCatalogTests: XCTestCase {
         }
     }
 
-    func testMissingUntitledWorkspaceFileIsReported() throws {
+    func testDeletedUntitledWorkspaceIsOmittedAndWithholdsStaleCreationOrder() throws {
+        // VS Code deletes Workspaces/<id>/workspace.json at once when an untitled workspace
+        // closes or is saved as a file, while windowsState in storage.json keeps listing it
+        // until a VS Code window next blurs.
         try withFixture { fixture in
-            let missing = fixture.catalog.untitledWorkspacesDirectory.appendingPathComponent("404/workspace.json")
-            try fixture.writeState(["openedWindows": [Self.workspaceWindow(missing)]])
-            XCTAssertThrowsError(try fixture.catalog.openWindows()) { error in
+            let folder = fixture.root.appendingPathComponent("projects/alpha", isDirectory: true)
+            let workspaceFile = fixture.root.appendingPathComponent("projects/beta/beta.code-workspace")
+            let survivingUntitled = try fixture.writeUntitledWorkspace(id: "100", folders: [["path": "/projects/gamma"]])
+            let deletedUntitled = fixture.catalog.untitledWorkspacesDirectory.appendingPathComponent("404/workspace.json")
+
+            try fixture.writeState(["openedWindows": [
+                Self.folderWindow(folder),
+                Self.workspaceWindow(deletedUntitled),
+                Self.workspaceWindow(workspaceFile),
+                Self.workspaceWindow(survivingUntitled),
+            ]])
+
+            XCTAssertEqual(try fixture.catalog.openWindows().map(\.displayName), ["alpha", "beta", "gamma"])
+            XCTAssertEqual(try fixture.catalog.windowsInCreationOrder(), [])
+            XCTAssertEqual(try fixture.catalog.pathsInCreationOrder(), [])
+
+            // Closing the last open window when it was an untitled workspace leaves it in lastActiveWindow.
+            try fixture.writeState(["openedWindows": [], "lastActiveWindow": Self.workspaceWindow(deletedUntitled)])
+            XCTAssertEqual(try fixture.catalog.openWindows(), [])
+            XCTAssertEqual(try fixture.catalog.windowsInCreationOrder(), [])
+        }
+    }
+
+    func testMalformedOrUnreadableUntitledWorkspaceFileIsReported() throws {
+        try withFixture { fixture in
+            let url = fixture.catalog.untitledWorkspacesDirectory.appendingPathComponent("123/workspace.json")
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fixture.writeState(["openedWindows": [Self.workspaceWindow(url)]])
+
+            let badContents = [
+                "{",
+                "[]",
+                #"{"folders": "bad"}"#,
+                #"{"folders": [{}]}"#,
+                #"{"folders": [{"name": ""}]}"#,
+                #"{"folders": [{"path": ""}]}"#,
+                #"{"folders": [{"uri": "https://example.com"}]}"#,
+                #"{"folders": [{"uri": 3}]}"#,
+            ]
+            for raw in badContents {
+                try Data(raw.utf8).write(to: url)
+                XCTAssertThrowsError(try fixture.catalog.openWindows(), "expected error for \(raw)") { error in
+                    guard case .malformedWorkspace(let path, _)? = error as? VSCodeWindowCatalogError else {
+                        return XCTFail("unexpected error \(error) for \(raw)")
+                    }
+                    XCTAssertEqual(path, url.standardizedFileURL.path)
+                }
+                XCTAssertThrowsError(try fixture.catalog.windowsInCreationOrder(), "expected error for \(raw)")
+            }
+
+            // A read failure other than fileReadNoSuchFile (such as permission denied) is still reported,
+            // even alongside a deleted untitled workspace.
+            let deleted = fixture.catalog.untitledWorkspacesDirectory.appendingPathComponent("404/workspace.json")
+            let stateData = try JSONSerialization.data(withJSONObject: [
+                "windowsState": ["openedWindows": [Self.workspaceWindow(deleted), Self.workspaceWindow(url)]]
+            ])
+            let readFile: (URL) throws -> Data = { requested in
+                if requested.standardizedFileURL == deleted.standardizedFileURL {
+                    throw CocoaError(.fileReadNoSuchFile)
+                }
+                throw CocoaError(.fileReadNoPermission)
+            }
+            XCTAssertThrowsError(try VSCodeWindowCatalog.entries(
+                stateData: stateData,
+                untitledWorkspacesDirectory: fixture.catalog.untitledWorkspacesDirectory,
+                readWorkspaceFile: readFile)) { error in
                 guard case .malformedWorkspace(let path, _)? = error as? VSCodeWindowCatalogError else {
                     return XCTFail("unexpected error \(error)")
                 }
-                XCTAssertEqual(path, missing.standardizedFileURL.path)
+                XCTAssertEqual(path, url.standardizedFileURL.path)
             }
+            XCTAssertThrowsError(try VSCodeWindowCatalog.savedWindowsInCreationOrder(
+                stateData: stateData,
+                untitledWorkspacesDirectory: fixture.catalog.untitledWorkspacesDirectory,
+                readWorkspaceFile: readFile))
         }
     }
 }
@@ -510,5 +580,143 @@ final class VSCodeWindowOrderTests: XCTestCase {
         XCTAssertEqual(try catalog.pathsInCreationOrder(), ["/z/zeta", nil, "/a/alpha"])
         XCTAssertEqual(try catalog.windowsInCreationOrder().first?.bounds, CGRect(x: 1, y: 2, width: 3, height: 4))
         XCTAssertEqual(try catalog.openWindows().map(\.exactPath), ["/a/alpha", "/z/zeta"])
+    }
+
+    @MainActor
+    func testDeletingAnUntitledWorkspaceBeforeStateSavesKeepsSurvivingPairsAndNeverShiftsSameSizedWindows() throws {
+        // Every window arranged by Switch shares the display's visible frame. If an untitled
+        // workspace closes (deleting workspace.json) and a new window opens before VS Code
+        // blurs and rewrites storage.json, the surviving untitled workspace after it must keep
+        // its own window and the new window must appear without a path.
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let catalog = VSCodeWindowCatalog(supportDirectory: directory)
+        let fullScreen = CGRect(x: 0, y: 33, width: 1728, height: 1084)
+
+        func writeUntitled(_ id: String, folder: String) throws -> URL {
+            let url = catalog.untitledWorkspacesDirectory.appendingPathComponent("\(id)/workspace.json")
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONSerialization.data(withJSONObject: ["folders": [["path": folder]]]).write(to: url)
+            return url
+        }
+        func untitledState(_ url: URL) -> [String: Any] {
+            ["workspaceIdentifier": ["id": UUID().uuidString, "configURIPath": url.absoluteString],
+             "uiState": ["mode": 1, "x": 0, "y": 33, "width": 1728, "height": 1084]]
+        }
+
+        let first = try writeUntitled("100", folder: "/projects/first")
+        let closing = try writeUntitled("200", folder: "/projects/closing")
+        let after = try writeUntitled("300", folder: "/projects/after")
+        try FileManager.default.createDirectory(at: catalog.stateFileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: [
+            "windowsState": ["openedWindows": [untitledState(first), untitledState(closing), untitledState(after)]]
+        ]).write(to: catalog.stateFileURL)
+
+        final class WindowStub: ManagedWindow {
+            let id: String
+            var exists = true
+            var isMinimized = false
+            var isFullScreen = false
+            var frame: CGRect?
+            init(_ id: String, frame: CGRect) { self.id = id; self.frame = frame }
+            func isSame(as other: ManagedWindow) -> Bool { self === other }
+            func setMinimized(_ minimized: Bool) throws { isMinimized = minimized }
+            func raise() throws {}
+            func setFrame(_ frame: CGRect) throws { self.frame = frame }
+        }
+        final class UnusedOpener: VSCodeWindowOpening {
+            func open(path: String, withApplicationAt applicationURL: URL, completion: @escaping @MainActor (Error?) -> Void) {
+                XCTFail("paired windows must not run the code command")
+            }
+        }
+
+        let w1 = WindowStub("w1", frame: fullScreen)
+        let w2 = WindowStub("w2", frame: fullScreen)
+        let w3 = WindowStub("w3", frame: fullScreen)
+        let locator = VSCodeWindowLocator(opener: UnusedOpener(), applicationURL: { URL(fileURLWithPath: "/Applications/Code.app") })
+
+        // Initial clean pairing of all three same-sized untitled workspaces.
+        let initialSaved = try catalog.windowsInCreationOrder()
+        let initialAssigned = try XCTUnwrap(VSCodeWindowOrder.assignments(
+            saved: initialSaved,
+            server: server([1, 2, 3], on: fullScreen),
+            windows: [(w1, 1), (w2, 2), (w3, 3)],
+            savedInThisRun: true))
+        locator.correct(initialAssigned.compactMap { pair in pair.path.map { ($0, pair.window as ManagedWindow) } })
+        XCTAssertTrue(locator.holds(path: after.standardizedFileURL.path, window: w3))
+
+        // Case 1: w2 closes (VS Code deletes 200/workspace.json) and a new window w4 opens
+        // before storage.json is rewritten. Both counts would be 3 if 200 kept a slot.
+        try FileManager.default.removeItem(at: closing.deletingLastPathComponent())
+        w2.exists = false
+        let w4 = WindowStub("w4", frame: fullScreen)
+
+        let entriesAfterClose = try catalog.openWindows()
+        XCTAssertEqual(entriesAfterClose.map(\.displayName), ["after", "first"])
+        let savedAfterClose = try catalog.windowsInCreationOrder()
+        XCTAssertEqual(savedAfterClose, [])
+        XCTAssertNil(VSCodeWindowOrder.assignments(
+            saved: savedAfterClose,
+            server: server([1, 3, 4], on: fullScreen),
+            windows: [(w1, 1), (w3, 3), (w4, 4)],
+            savedInThisRun: true))
+
+        locator.forgetClosedWindows()
+        locator.forgetPaths(notIn: Set(entriesAfterClose.map(\.exactPath)))
+        XCTAssertTrue(locator.holds(path: first.standardizedFileURL.path, window: w1))
+        XCTAssertTrue(locator.holds(path: after.standardizedFileURL.path, window: w3), "w3 must not shift onto w4")
+        XCTAssertFalse(locator.isKnown(path: closing.standardizedFileURL.path))
+
+        let liveAfterClose = [w1, w3, w4]
+        let withoutPathAfterClose = VSCodeWindowsWithoutPath.select(
+            unpairedPaths: entriesAfterClose.filter { !locator.isKnown(path: $0.exactPath) }.count,
+            unknown: liveAfterClose.filter { !locator.isKnown(window: $0) },
+            fromOrder: [],
+            isSame: ===)
+        XCTAssertEqual(withoutPathAfterClose.map(\.id), ["w4"])
+
+        // Case 2: Save Workspace As... deletes 300/workspace.json while w3 itself stays open.
+        try FileManager.default.removeItem(at: after.deletingLastPathComponent())
+        let entriesAfterSaveAs = try catalog.openWindows()
+        XCTAssertEqual(entriesAfterSaveAs.map(\.displayName), ["first"])
+        locator.forgetPaths(notIn: Set(entriesAfterSaveAs.map(\.exactPath)))
+        let withoutPathAfterSaveAs = VSCodeWindowsWithoutPath.select(
+            unpairedPaths: entriesAfterSaveAs.filter { !locator.isKnown(path: $0.exactPath) }.count,
+            unknown: liveAfterClose.filter { !locator.isKnown(window: $0) },
+            fromOrder: [],
+            isSame: ===)
+        XCTAssertEqual(withoutPathAfterSaveAs.map(\.id), ["w3", "w4"])
+    }
+
+    @MainActor
+    func testWatchingWorkspacesDirectoryNotifiesWhenAnUntitledWorkspaceIsCreatedOrDeleted() throws {
+        try withTemporaryDirectory { root in
+            let workspaces = root.appendingPathComponent("Workspaces", isDirectory: true)
+            XCTAssertNil(VSCodeWindowResolver.watchDirectory(workspaces) {})
+
+            try FileManager.default.createDirectory(at: workspaces, withIntermediateDirectories: true)
+            var createdExpectation: XCTestExpectation? = expectation(description: "untitled workspace created")
+            var deletedExpectation: XCTestExpectation?
+            let source = try XCTUnwrap(VSCodeWindowResolver.watchDirectory(workspaces) {
+                if let pending = createdExpectation {
+                    createdExpectation = nil
+                    pending.fulfill()
+                } else if let pending = deletedExpectation {
+                    deletedExpectation = nil
+                    pending.fulfill()
+                }
+            })
+            defer { source.cancel() }
+
+            let untitledDir = workspaces.appendingPathComponent("1797231335208", isDirectory: true)
+            try FileManager.default.createDirectory(at: untitledDir, withIntermediateDirectories: true)
+            try Data("{}".utf8).write(to: untitledDir.appendingPathComponent("workspace.json"))
+            wait(for: [try XCTUnwrap(createdExpectation)], timeout: 2)
+
+            let deleted = expectation(description: "untitled workspace deleted")
+            deletedExpectation = deleted
+            try FileManager.default.removeItem(at: untitledDir)
+            wait(for: [deleted], timeout: 2)
+        }
     }
 }

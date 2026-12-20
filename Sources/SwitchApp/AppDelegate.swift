@@ -174,10 +174,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                partial: show) { applications in
                 guard reading == newestReading else { return }
                 show(applications)
-                vscodeLocator.forgetPaths(notIn: Set(applications.flatMap(\.windows).compactMap { window -> String? in
-                    if case .vscode(let path) = window.selection { return path }
-                    return nil
-                }))
+                if let paths = WindowListing.vscodePaths(in: applications) {
+                    vscodeLocator.forgetPaths(notIn: paths)
+                }
             }
         }
         let vscodeLocator = self.vscodeLocator

@@ -248,6 +248,19 @@ enum WindowListing {
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
+    /// The VS Code paths currently listed, or nil when reading VS Code failed and known
+    /// pairings must be kept as they are. When VS Code is not running, the empty set clears them.
+    static func vscodePaths(in applications: [ListedApplication]) -> Set<String>? {
+        if let vscode = applications.first(where: { $0.bundleIdentifier == VSCodeWindowCatalog.applicationBundleIdentifier }),
+           vscode.problem != nil {
+            return nil
+        }
+        return Set(applications.flatMap(\.windows).compactMap { window -> String? in
+            if case .vscode(let path) = window.selection { return path }
+            return nil
+        })
+    }
+
     /// How long a list on show waits before showing the answers it has so far.
     private static let firstShowing: TimeInterval = 0.25
 

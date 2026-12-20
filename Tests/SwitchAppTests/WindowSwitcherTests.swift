@@ -761,6 +761,21 @@ final class WindowPanelControllerTests: XCTestCase {
         XCTAssertTrue(WindowListing.merged([.noAnswer(identifier: "Word")], previous: []).isEmpty)
     }
 
+    func testVSCodePathsAreKeptWhenReadingVSCodeFailedAndClearedWhenItQuit() {
+        let log = EventLog()
+        let other = listed("Word", ["doc"])
+        var healthy = vscode(paths: ["a", "b"], withoutPath: ["Welcome"])
+        healthy.bundleIdentifier = VSCodeWindowCatalog.applicationBundleIdentifier
+        XCTAssertEqual(WindowListing.vscodePaths(in: [other, healthy]), ["/a", "/b"])
+
+        let failed = ListedApplication(name: "Code", icon: nil, windows: [],
+                                       problem: "Cannot read VS Code windows: malformed",
+                                       application: FakeApplication(log: log),
+                                       bundleIdentifier: VSCodeWindowCatalog.applicationBundleIdentifier)
+        XCTAssertNil(WindowListing.vscodePaths(in: [other, failed]))
+        XCTAssertEqual(WindowListing.vscodePaths(in: [other]), [])
+    }
+
     func testHeightFollowsTheContentUpToTheAvailableSpace() {
         XCTAssertEqual(WindowPanelController.panelHeight(contentHeight: 600, available: 1000), 600)
         XCTAssertEqual(WindowPanelController.panelHeight(contentHeight: 1500, available: 1000), 1000)

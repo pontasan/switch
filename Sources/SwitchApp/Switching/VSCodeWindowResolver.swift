@@ -152,6 +152,8 @@ final class VSCodeWindowResolver {
     private var running: NSRunningApplication?
     private var observer: AXObserver?
     private var stateSource: DispatchSourceFileSystemObject?
+    private var workspacesSource: DispatchSourceFileSystemObject?
+    private var supportURL: URL?
     private var stateFile: URL?
     private var stateFileDate: Date?
     private var pending: DispatchWorkItem?
@@ -243,7 +245,10 @@ final class VSCodeWindowResolver {
         let callback: AXObserverCallback = { _, _, _, context in
             guard let context else { return }
             let resolver = Unmanaged<VSCodeWindowResolver>.fromOpaque(context).takeUnretainedValue()
-            MainActor.assumeIsolated { resolver.scheduleResolve() }
+            MainActor.assumeIsolated {
+                resolver.watchWorkspacesIfNeeded()
+                resolver.scheduleResolve()
+            }
         }
         guard AXObserverCreate(application.processIdentifier, callback, &created) == .success, let created else {
             return
@@ -254,22 +259,40 @@ final class VSCodeWindowResolver {
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .defaultMode)
         observer = created
         running = application
+        supportURL = support
 
         // VS Code replaces storage.json through a temporary name, so the directory is watched.
         let directory = support.appendingPathComponent("User/globalStorage", isDirectory: true)
         stateFile = directory.appendingPathComponent("storage.json")
-        let descriptor = open(directory.path, O_EVTONLY)
-        if descriptor >= 0 {
-            let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: .write, queue: .main)
-            source.setEventHandler { [weak self] in
-                MainActor.assumeIsolated { self?.stateDirectoryChanged() }
-            }
-            source.setCancelHandler { close(descriptor) }
-            source.resume()
-            stateSource = source
+        stateSource = Self.watchDirectory(directory) { [weak self] in
+            self?.stateDirectoryChanged()
         }
+        watchWorkspacesIfNeeded()
         stateFileDate = modificationDate()
         scheduleResolve()
+    }
+
+    /// VS Code deletes `Workspaces/<id>` at once when an untitled workspace closes or is
+    /// saved as a file, without rewriting `storage.json` until a window blurs.
+    private func watchWorkspacesIfNeeded() {
+        guard workspacesSource == nil, let support = supportURL else { return }
+        let directory = support.appendingPathComponent("Workspaces", isDirectory: true)
+        workspacesSource = Self.watchDirectory(directory) { [weak self] in
+            self?.scheduleResolve()
+        }
+    }
+
+    static func watchDirectory(_ directory: URL,
+                               onWrite: @escaping @MainActor () -> Void) -> DispatchSourceFileSystemObject? {
+        let descriptor = open(directory.path, O_EVTONLY)
+        guard descriptor >= 0 else { return nil }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: .write, queue: .main)
+        source.setEventHandler {
+            MainActor.assumeIsolated { onWrite() }
+        }
+        source.setCancelHandler { close(descriptor) }
+        source.resume()
+        return source
     }
 
     private func detach() {
@@ -280,6 +303,11 @@ final class VSCodeWindowResolver {
         running = nil
         stateSource?.cancel()
         stateSource = nil
+        workspacesSource?.cancel()
+        workspacesSource = nil
+        supportURL = nil
+        stateFile = nil
+        stateFileDate = nil
         pending?.cancel()
         pending = nil
         newestReading += 1
@@ -288,6 +316,7 @@ final class VSCodeWindowResolver {
     }
 
     private func stateDirectoryChanged() {
+        watchWorkspacesIfNeeded()
         let date = modificationDate()
         guard date != stateFileDate else { return }
         stateFileDate = date
@@ -369,6 +398,7 @@ final class VSCodeWindowResolver {
         let entries = reading.entries
         let windows = reading.windows
         locator.forget(paths: reading.closedPaths)
+        locator.forgetPaths(notIn: Set(entries.map(\.exactPath)))
         if reading.numbered.count != windows.count {
             Self.log.error("\(windows.count - reading.numbered.count) VS Code windows report no window number")
         }
